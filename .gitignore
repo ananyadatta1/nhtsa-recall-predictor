@@ -24,3 +24,10 @@ Thumbs.db
 
 # Optional: keep notebooks tracked if you want them in git
 # *.ipynb
+.freebuff/
+
+# MLflow runs (local only)
+mlflow.db
+mlruns/
+mlartifacts/
+*.egg-info/

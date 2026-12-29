@@ -63,10 +63,10 @@ def build_group_labels(
 
     # Convert status-like strings into numeric indicators.
     df = df.with_columns(
-        pl.col("CRASH").fill_null("N").cast(pl.Utf8).str.to_uppercase().eq("Y").cast(pl.Int8).alias("crash_flag"),
-        pl.col("FIRE").fill_null("N").cast(pl.Utf8).str.to_uppercase().eq("Y").cast(pl.Int8).alias("fire_flag"),
-        pl.col("INJURED").fill_null("N").cast(pl.Utf8).str.to_uppercase().eq("Y").cast(pl.Int8).alias("injury_flag"),
-        pl.col("DEATHS").fill_null("N").cast(pl.Utf8).str.to_uppercase().eq("Y").cast(pl.Int8).alias("death_flag"),
+        (pl.col("CRASH").fill_null("N").cast(pl.Utf8).str.to_uppercase() == "Y").cast(pl.Int8).alias("crash_flag"),
+        (pl.col("FIRE").fill_null("N").cast(pl.Utf8).str.to_uppercase() == "Y").cast(pl.Int8).alias("fire_flag"),
+        (pl.col("INJURED").fill_null(0).cast(pl.Int64) > 0).cast(pl.Int8).alias("injury_flag"),
+        (pl.col("DEATHS").fill_null(0).cast(pl.Int64) > 0).cast(pl.Int8).alias("death_flag"),
     )
 
     df = df.with_columns(
@@ -109,18 +109,19 @@ def build_group_labels(
     # Decision rule for a risk label: unusually high complaint volume OR severe outcomes.
     # This gives a binary target to train on while avoiding the common mistake of using
     # raw complaint counts alone without severity weighting.
-    q90_complaints = grouped["complaints_count"].quantile(0.90)
-    q90_serious = grouped["serious_count"].quantile(0.90)
-    q90_injury = grouped["injury_count"].quantile(0.90)
+    # instead of q90, using stricter cutoffs - q99 for all metrics
+    complaint_q99 = grouped["complaints_count"].quantile(0.99)
+    injury_q99 = grouped["injury_count"].quantile(0.99)
+    # death_q99 = grouped["death_count"].quantile(0.99)
 
     grouped = grouped.with_columns(
-        (
-            (pl.col("complaints_count") >= q90_complaints)
-            | (pl.col("serious_count") >= q90_serious)
-            | (pl.col("injury_count") >= q90_injury)
-            | (pl.col("death_count") > 0)
-        )
-        .cast(pl.Int8)
+    pl.when(
+        (pl.col("death_count") > 0)
+        | (pl.col("injury_count") >= injury_q99)
+        | (pl.col("complaints_count") >= complaint_q99)
+    )
+        .then(pl.lit(1))
+        .otherwise(pl.lit(0))
         .alias("risk_label")
     )
 
