@@ -4,9 +4,11 @@ COMPLAINTS_RECEIVED_YYYY-YYYY.zip 5-year chunks, or an already-extracted
 .txt) — same tab-delimited, no-header layout as the full FLAT_CMPL file.
 
 Usage:
-    python -m src.data.load_local_complaints \
-        --input data/raw/your_file.txt \
-        --out data/raw/complaints_filtered.parquet
+    python -m src.data.local_load_complaints \
+        --input data/raw/COMPLAINTS_RECEIVED_2020-2024.txt data/raw/COMPLAINTS_RECEIVED_2025-2026.zip
+
+Output defaults to data/processed/complaints_filtered.parquet, which is where
+the notebooks and feature scripts read from.
 """
 
 import argparse
@@ -30,6 +32,13 @@ CMPL_COLUMNS = [
     "STATE_OF_INCIDENT", "VEHICLE_OPERATOR",
 ]
 
+# Fixed types, so files from different years always stack. Everything else stays text.
+INT_COLUMNS = {
+    "CMPLID", "ODINO", "YEARTXT", "FAILDATE", "INJURED", "DEATHS",
+    "DATEA", "LDATE", "MILES", "OCCURENCES",
+}
+CMPL_SCHEMA = {c: pl.Int64 if c in INT_COLUMNS else pl.Utf8 for c in CMPL_COLUMNS}
+
 
 def read_any(input_path: Path) -> pl.DataFrame:
     """Handle either a .zip (extract the inner .txt) or a plain .txt/.tsv file."""
@@ -41,7 +50,7 @@ def read_any(input_path: Path) -> pl.DataFrame:
                     f,
                     has_header=False,
                     separator="\t",
-                    new_columns=CMPL_COLUMNS,
+                    schema=CMPL_SCHEMA,
                     quote_char=None,
                     encoding="utf8-lossy",
                     ignore_errors=True,
@@ -50,7 +59,7 @@ def read_any(input_path: Path) -> pl.DataFrame:
         input_path,
         has_header=False,
         separator="\t",
-        new_columns=CMPL_COLUMNS,
+        schema=CMPL_SCHEMA,
         quote_char=None,
         encoding="utf8-lossy",
         ignore_errors=True,
@@ -59,12 +68,12 @@ def read_any(input_path: Path) -> pl.DataFrame:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--input", type=Path, nargs="+", required=True)
     parser.add_argument("--makes", nargs="*", default=None, help="Optional make filter, e.g. TOYOTA HONDA")
-    parser.add_argument("--out", type=Path, default=Path("data/raw/complaints_filtered.parquet"))
+    parser.add_argument("--out", type=Path, default=Path("data/processed/complaints_filtered.parquet"))
     args = parser.parse_args()
 
-    df = read_any(args.input)
+    df = pl.concat([read_any(p) for p in args.input]).unique("CMPLID", keep="last", maintain_order=True)
     print(f"Loaded {df.height:,} rows, {df.width} columns.")
     print("Column check — first row:")
     print(df.head(1))

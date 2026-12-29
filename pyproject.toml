@@ -1,0 +1,26 @@
+[project]
+name = "nhtsa-recall-predictor"
+version = "0.1.0"
+description = "Early warning for vehicle recalls from NHTSA complaints"
+requires-python = ">=3.11"
+dependencies = [
+    "polars>=1.44",
+    "pyarrow",
+    "scikit-learn",
+    "xgboost",
+    "mlflow>=3",
+    "pandas",
+    "matplotlib",
+    "seaborn",
+    "jupyter",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
